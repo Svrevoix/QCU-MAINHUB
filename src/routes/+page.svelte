@@ -35,7 +35,7 @@
 		why: 'Why a coop in the university?',
 		how1: 'How it works:',
 		portal: 'Members Portal',
-		online: 'Your coop, online',
+		online: 'Your coop, online.',
 		member: 'Membership',
 		reqs: 'Requirements:',
 		faq: 'Common questions',
@@ -792,12 +792,12 @@
 				</h3>
 				<h2
 					class="h2 th"
-					aria-label="Your coop, online"
+					aria-label="Your coop, online."
 					style="margin-top: 10px"
 					use:headingTypewriter
 				>
 					<span class="type" aria-hidden="true">
-						<span class="ghost">Your coop, online</span><span>
+						<span class="ghost">Your coop, online.</span><span>
 							{t.online}<span class="caret"></span>
 						</span>
 					</span>
@@ -1004,7 +1004,7 @@
 					click before going to the store.
 				</p>
 				<a class="btn" href="https://qcu-coop-zeta.vercel.app/" target="_blank" rel="noopener">
-					Members Login →
+					Students/Professors Login →
 				</a>
 			</div>
 			<div class="reveal">
@@ -1558,7 +1558,9 @@
 					style="color: #c8d6f0"
 				>
 					Members Login
-				</a><span>Employees Login</span><span>Identra — Staff Portal ↗</span><span
+				</a><span>Employees Login</span><a href="/admin" style="color: #c8d6f0"
+					>Identra — Staff Portal ↗</a
+				><span
 					style="color: #8fa8d4"
 				>
 					Coop Store — coming soon
