@@ -1,15 +1,13 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
+
 	type Theme = 'gold' | 'royal' | 'sky';
 
+	let { form }: { form?: { error?: string } } = $props();
 	let theme = $state<Theme>('gold');
-	let username = $state('');
-	let password = $state('');
 	let showPassword = $state(false);
-	let error = $state('');
 	let loading = $state(false);
-	let done = $state(false);
 	let help = $state(false);
-	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	const themes: { id: Theme; label: string; swatch: string }[] = [
 		{
@@ -28,35 +26,6 @@
 			swatch: 'linear-gradient(135deg,#0b1330,#1e2a55,#e9b52c)'
 		}
 	];
-
-	function submit(event: SubmitEvent) {
-		event.preventDefault();
-		if (loading) return;
-		if (!username.trim()) {
-			error = 'Enter your username.';
-			return;
-		}
-		if (!password) {
-			error = 'Enter your password.';
-			return;
-		}
-
-		error = '';
-		help = false;
-		loading = true;
-		timer = setTimeout(() => {
-			loading = false;
-			password = '';
-			done = true;
-		}, 1400);
-	}
-
-	function reset() {
-		if (timer) clearTimeout(timer);
-		done = false;
-		password = '';
-		error = '';
-	}
 </script>
 
 <svelte:head>
@@ -103,8 +72,8 @@
 		<div class="login-grid">
 			<section class="hero-panel" aria-label="Identra mission">
 				<div class="shield-wrap">
-					<span class="ring ring-blue" aria-hidden="true"></span>
-					<span class="ring ring-green" aria-hidden="true"></span>
+					<span class="ring-blue ring" aria-hidden="true"></span>
+					<span class="ring-green ring" aria-hidden="true"></span>
 					<span class="shield-disc" aria-hidden="true"></span>
 					<img src="/identra-shield.png" alt="" />
 				</div>
@@ -116,81 +85,74 @@
 			</section>
 
 			<section class="form-panel">
-				{#if !done}
-					<form novalidate onsubmit={submit}>
-						<div class="form-heading">
-							<div class="portal-badge">ADMIN PORTAL</div>
-							<h1>Identra</h1>
-							<p>
-								Membership System<br />
-								for Quezon City University Consumers Cooperative
-							</p>
-						</div>
-
-						<label>
-							<span>Username</span>
-							<input
-								class="field"
-								type="text"
-								autocomplete="username"
-								placeholder="Your username"
-								bind:value={username}
-								oninput={() => (error = '')}
-							/>
-						</label>
-
-						<div class="password-group">
-							<label for="password">Password</label>
-							<div class="password-row">
-								<input
-									id="password"
-									class="field"
-									type={showPassword ? 'text' : 'password'}
-									autocomplete="current-password"
-									placeholder="Enter your password"
-									bind:value={password}
-									oninput={() => (error = '')}
-								/>
-								<button
-									type="button"
-									class="show-button"
-									onclick={() => (showPassword = !showPassword)}
-								>
-									{showPassword ? 'Hide' : 'Show'}
-								</button>
-							</div>
-						</div>
-
-						<div class="error" role="alert">{error}</div>
-						<button type="submit" class="sign-in" disabled={loading}>
-							{loading ? 'Signing in…' : 'Sign In'}
-						</button>
-						<button
-							type="button"
-							class="forgot"
-							aria-expanded={help}
-							onclick={() => (help = !help)}
-						>
-							Forgot Password?
-						</button>
-						{#if help}
-							<div class="help-message" role="status">
-								Please contact your system administrator to reset your password.
-							</div>
-						{/if}
-						<div class="authorized">For authorized cooperative staff only.</div>
-					</form>
-				{:else}
-					<div class="done" role="status">
-						<svg viewBox="0 0 24 24" width="76" height="76" fill="none" stroke="var(--grow)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-							<circle cx="12" cy="12" r="10"></circle>
-							<path d="M7.5 12.5l3 3 6-6.5"></path>
-						</svg>
-						<h2>Welcome, {username}</h2>
-						<p>Preview only — no account was checked.</p>
-						<button type="button" class="back-button" onclick={reset}>Back to sign in</button>
+				<form
+					method="POST"
+					action="?/login"
+					use:enhance={() => {
+						loading = true;
+						return async ({ update }) => {
+							loading = false;
+							await update();
+						};
+					}}
+				>
+					<div class="form-heading">
+						<div class="portal-badge">ADMIN PORTAL</div>
+						<h1>Identra</h1>
+						<p>
+							Membership System<br />
+							for Quezon City University Consumers Cooperative
+						</p>
 					</div>
-				{/if}
+
+					<label>
+						<span>Username</span>
+						<input
+							class="field"
+							type="text"
+							autocomplete="username"
+							placeholder="Your username"
+							name="username"
+							required
+						/>
+					</label>
+
+					<div class="password-group">
+						<label for="password">Password</label>
+						<div class="password-row">
+							<input
+								id="password"
+								class="field"
+								type={showPassword ? 'text' : 'password'}
+								autocomplete="current-password"
+								placeholder="Enter your password"
+								name="password"
+								required
+							/>
+							<button
+								type="button"
+								class="show-button"
+								onclick={() => (showPassword = !showPassword)}
+							>
+								{showPassword ? 'Hide' : 'Show'}
+							</button>
+						</div>
+					</div>
+
+					<div class="error" role="alert">{form?.error ?? ''}</div>
+					<button type="submit" class="sign-in" disabled={loading}>
+						{loading ? 'Signing in…' : 'Sign In'}
+					</button>
+					<button type="button" class="forgot" aria-expanded={help} onclick={() => (help = !help)}>
+						Forgot Password?
+					</button>
+					{#if help}
+						<div class="help-message" role="status">
+							Please contact your system administrator to reset your password.
+						</div>
+					{/if}
+					<div class="authorized">For authorized cooperative staff only.</div>
+				</form>
 			</section>
 		</div>
 	</main>
@@ -487,8 +449,13 @@
 		border: 1.5px solid var(--fieldline);
 		background: var(--field);
 		color: var(--text);
-		font: 500 16px 'Plus Jakarta Sans', system-ui, sans-serif;
-		transition: border-color 0.25s, box-shadow 0.25s;
+		font:
+			500 16px 'Plus Jakarta Sans',
+			system-ui,
+			sans-serif;
+		transition:
+			border-color 0.25s,
+			box-shadow 0.25s;
 	}
 
 	.field::placeholder {
@@ -515,9 +482,14 @@
 		border: 1.5px solid var(--fieldline);
 		background: transparent;
 		color: var(--text);
-		font: 700 13px 'Plus Jakarta Sans', system-ui, sans-serif;
+		font:
+			700 13px 'Plus Jakarta Sans',
+			system-ui,
+			sans-serif;
 		cursor: pointer;
-		transition: transform 0.2s, border-color 0.2s;
+		transition:
+			transform 0.2s,
+			border-color 0.2s;
 	}
 
 	.show-button {
@@ -544,10 +516,15 @@
 		background: var(--btn);
 		background-size: 220% 100%;
 		color: var(--btntext);
-		font: 800 16px 'Plus Jakarta Sans', system-ui, sans-serif;
+		font:
+			800 16px 'Plus Jakarta Sans',
+			system-ui,
+			sans-serif;
 		cursor: pointer;
 		animation: shine 5s ease infinite;
-		transition: transform 0.25s, box-shadow 0.25s;
+		transition:
+			transform 0.25s,
+			box-shadow 0.25s;
 	}
 
 	.sign-in:hover {
@@ -569,7 +546,10 @@
 		border: 0;
 		background: none;
 		color: var(--accent);
-		font: 700 14px 'Plus Jakarta Sans', system-ui, sans-serif;
+		font:
+			700 14px 'Plus Jakarta Sans',
+			system-ui,
+			sans-serif;
 		cursor: pointer;
 	}
 
@@ -593,54 +573,56 @@
 		color: var(--muted);
 	}
 
-	.done {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 16px;
-		text-align: center;
-		animation: rise 0.5s ease both;
-	}
-
-	.done h2 {
-		margin: 0;
-		font-size: 28px;
-	}
-
-	.done p {
-		margin: 0;
-		color: var(--muted);
-	}
-
-	.back-button {
-		border-radius: 999px;
-		min-height: 44px;
-		height: auto;
-	}
-
 	@keyframes drift {
-		0%, 100% { background-position: 0% 50%; }
-		50% { background-position: 100% 50%; }
+		0%,
+		100% {
+			background-position: 0% 50%;
+		}
+		50% {
+			background-position: 100% 50%;
+		}
 	}
 
 	@keyframes rise {
-		from { opacity: 0; transform: translateY(18px); }
-		to { opacity: 1; transform: none; }
+		from {
+			opacity: 0;
+			transform: translateY(18px);
+		}
+		to {
+			opacity: 1;
+			transform: none;
+		}
 	}
 
 	@keyframes float {
-		0%, 100% { transform: translateY(0); }
-		50% { transform: translateY(-12px); }
+		0%,
+		100% {
+			transform: translateY(0);
+		}
+		50% {
+			transform: translateY(-12px);
+		}
 	}
 
 	@keyframes ring {
-		0% { opacity: 0.7; transform: scale(0.75); }
-		100% { opacity: 0; transform: scale(1.25); }
+		0% {
+			opacity: 0.7;
+			transform: scale(0.75);
+		}
+		100% {
+			opacity: 0;
+			transform: scale(1.25);
+		}
 	}
 
 	@keyframes shine {
-		0%, 100% { background-position: 0 0; }
-		50% { background-position: 100% 0; }
+		0%,
+		100% {
+			background-position: 0 0;
+		}
+		50% {
+			background-position: 100% 0;
+		}
 	}
 
 	@media (max-width: 760px) {
