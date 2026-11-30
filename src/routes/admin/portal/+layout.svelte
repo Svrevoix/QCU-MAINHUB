@@ -5,13 +5,16 @@
 	let { children }: LayoutProps = $props();
 	let warningVisible = $state(false);
 	let secondsRemaining = $state(60);
+	let contextToastVisible = $state(false);
 	let logoutForm: HTMLFormElement | undefined = $state();
 
+	const adminContextToastKey = 'identra:admin-context-switch';
 	const warningDelay = 4 * 60 * 1000;
 	const logoutDelay = 60 * 1000;
 	let warningTimeout: ReturnType<typeof setTimeout>;
 	let logoutTimeout: ReturnType<typeof setTimeout>;
 	let countdownInterval: ReturnType<typeof setInterval>;
+	let contextToastTimer: number | undefined;
 
 	function clearTimers() {
 		clearTimeout(warningTimeout);
@@ -76,6 +79,16 @@
 	}
 
 	onMount(() => {
+		try {
+			if (sessionStorage.getItem(adminContextToastKey) === '1') {
+				sessionStorage.removeItem(adminContextToastKey);
+				contextToastVisible = true;
+				contextToastTimer = window.setTimeout(() => (contextToastVisible = false), 3000);
+			}
+		} catch (error) {
+			console.error('Unable to display the admin portal context-switch notification.', error);
+		}
+
 		const events: (keyof WindowEventMap)[] = [
 			'mousemove',
 			'mousedown',
@@ -88,11 +101,16 @@
 		return () => {
 			events.forEach((name) => window.removeEventListener(name, handleActivity));
 			clearTimers();
+			window.clearTimeout(contextToastTimer);
 		};
 	});
 </script>
 
 {@render children()}
+
+{#if contextToastVisible}
+	<div class="context-toast" role="status">Switched to Admin Portal</div>
+{/if}
 
 <form
 	bind:this={logoutForm}
@@ -135,6 +153,24 @@
 		overflow: hidden;
 		clip: rect(0, 0, 0, 0);
 		white-space: nowrap;
+	}
+
+	.context-toast {
+		position: fixed;
+		top: 20px;
+		right: 20px;
+		z-index: 1100;
+		padding: 12px 18px;
+		border: 1px solid rgba(251, 191, 36, 0.4);
+		border-radius: 14px;
+		background: #111c33;
+		color: #fff;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+		font:
+			600 14px 'Plus Jakarta Sans',
+			system-ui,
+			sans-serif;
+		animation: idle-fade 0.2s ease both;
 	}
 
 	.idle-backdrop {

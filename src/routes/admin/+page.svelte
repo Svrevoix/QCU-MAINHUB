@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 
 	type Theme = 'gold' | 'royal' | 'sky';
 
@@ -9,6 +10,9 @@
 	let showPassword = $state(false);
 	let loading = $state(false);
 	let help = $state(false);
+	let contextToastVisible = $state(false);
+	let contextToastTimer: number | undefined;
+	const adminContextToastKey = 'identra:admin-context-switch';
 	const idleLogout = $derived(page.url.searchParams.get('reason') === 'idle');
 
 	const themes: { id: Theme; label: string; swatch: string }[] = [
@@ -28,6 +32,20 @@
 			swatch: 'linear-gradient(135deg,#0b1330,#1e2a55,#e9b52c)'
 		}
 	];
+
+	onMount(() => {
+		try {
+			if (sessionStorage.getItem(adminContextToastKey) === '1') {
+				sessionStorage.removeItem(adminContextToastKey);
+				contextToastVisible = true;
+				contextToastTimer = window.setTimeout(() => (contextToastVisible = false), 3000);
+			}
+		} catch (error) {
+			console.error('Unable to display the admin portal context-switch notification.', error);
+		}
+
+		return () => window.clearTimeout(contextToastTimer);
+	});
 </script>
 
 <svelte:head>
@@ -164,6 +182,9 @@
 		</div>
 	</main>
 </div>
+{#if contextToastVisible}
+	<div class="context-toast" role="status">Switched to Admin Portal</div>
+{/if}
 
 <style>
 	:global(body) {
@@ -522,6 +543,32 @@
 		background: rgba(255, 208, 74, 0.1);
 		color: var(--text);
 		font-size: 13px;
+	}
+	.context-toast {
+		position: fixed;
+		z-index: 20;
+		top: 20px;
+		right: 20px;
+		padding: 12px 18px;
+		border: 1px solid rgba(251, 191, 36, 0.4);
+		border-radius: 14px;
+		background: #111c33;
+		color: #fff;
+		font-size: 14px;
+		font-weight: 600;
+		box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+		animation: context-toast-in 0.25s ease both;
+	}
+
+	@keyframes context-toast-in {
+		from {
+			opacity: 0;
+			transform: translateY(-8px);
+		}
+		to {
+			opacity: 1;
+			transform: translateY(0);
+		}
 	}
 
 	.sign-in {

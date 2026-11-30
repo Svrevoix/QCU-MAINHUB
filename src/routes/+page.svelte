@@ -1,8 +1,10 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 
 	type Theme = 'gold' | 'royal' | 'sky';
 
+	const adminContextToastKey = 'identra:admin-context-switch';
 	let theme = $state<Theme>('gold');
 	let tick = $state(0);
 	let topCard = $state(0);
@@ -121,6 +123,20 @@
 
 	function nextTheme() {
 		theme = themeOrder[(themeOrder.indexOf(theme) + 1) % themeOrder.length];
+	}
+
+	async function openAdminPortal(event: MouseEvent) {
+		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+			return;
+		}
+
+		event.preventDefault();
+		try {
+			sessionStorage.setItem(adminContextToastKey, '1');
+		} catch (error) {
+			console.error('Unable to save the admin portal context-switch notification.', error);
+		}
+		await goto('/admin');
 	}
 
 	function swipe() {
@@ -1558,13 +1574,13 @@
 					style="color: #c8d6f0"
 				>
 					Members Login
-				</a><span>Employees Login</span><a href="/admin" style="color: #c8d6f0"
-					>Identra — Staff Portal ↗</a
-				><span
-					style="color: #8fa8d4"
+				</a><span>Employees Login</span><a
+					href="/admin"
+					onclick={openAdminPortal}
+					style="color: #c8d6f0"
 				>
-					Coop Store — coming soon
-				</span><a
+					Identra — Staff Portal ↗
+				</a><span style="color: #8fa8d4"> Coop Store — coming soon </span><a
 					href="https://registration.gradpic.qcucooperative.com/000"
 					target="_blank"
 					rel="noopener"
