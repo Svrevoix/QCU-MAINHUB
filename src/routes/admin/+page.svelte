@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { page } from '$app/state';
 
 	type Theme = 'gold' | 'royal' | 'sky';
 
@@ -8,6 +9,7 @@
 	let showPassword = $state(false);
 	let loading = $state(false);
 	let help = $state(false);
+	const idleLogout = $derived(page.url.searchParams.get('reason') === 'idle');
 
 	const themes: { id: Theme; label: string; swatch: string }[] = [
 		{
@@ -103,6 +105,11 @@
 							Membership System<br />
 							for Quezon City University Consumers Cooperative
 						</p>
+						{#if idleLogout}
+							<p class="idle-notice" role="status">
+								You were signed out after 5 minutes of inactivity.
+							</p>
+						{/if}
 					</div>
 
 					<label>
@@ -507,6 +514,14 @@
 		font-size: 14px;
 		font-weight: 700;
 		color: var(--earn);
+	}
+	.idle-notice {
+		padding: 10px 12px;
+		border: 1px solid rgba(255, 208, 74, 0.45);
+		border-radius: 12px;
+		background: rgba(255, 208, 74, 0.1);
+		color: var(--text);
+		font-size: 13px;
 	}
 
 	.sign-in {

@@ -12,5 +12,9 @@ export const actions: Actions = {
 	logout: ({ cookies }) => {
 		clearAdminSession(cookies);
 		redirect(303, '/admin');
+	},
+	idleLogout: ({ cookies }) => {
+		clearAdminSession(cookies);
+		redirect(303, '/login?reason=idle');
 	}
 };

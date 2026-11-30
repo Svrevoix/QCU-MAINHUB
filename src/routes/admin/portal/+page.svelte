@@ -15,7 +15,18 @@
 		| 'Departments'
 		| 'Reports'
 		| 'My account';
-	type Modal = '' | 'unsaved' | 'email' | 'withdraw' | 'loan' | 'declare';
+	type Modal =
+		| ''
+		| 'unsaved'
+		| 'email'
+		| 'withdraw'
+		| 'loan'
+		| 'declare'
+		| 'logout'
+		| 'roster'
+		| 'confirm'
+		| 'committee'
+		| 'department';
 	type Payment = { date: string; amount: number; method: string; reference: string };
 	type Member = {
 		id: string;
@@ -24,7 +35,7 @@
 		mi: string;
 		suffix: string;
 		role: string;
-		status: 'Active' | 'Withdrawn';
+		status: 'Active' | 'Inactive' | 'Withdrawn';
 		joined: string;
 		capital: number;
 		email: string;
@@ -54,6 +65,23 @@
 		payments: Payment[];
 		claimed: boolean;
 		guarantor?: string;
+	};
+	type Site = { name: string; site: boolean; floors: number };
+	type Department = { name: string; building: string; level: number; label: string };
+	type Seat = { id: string; role: string; took: string; ends?: string };
+	type Committee = {
+		code: string;
+		name: string;
+		tier: 'board' | 'oversight' | 'operational';
+		role: string;
+		desc: string;
+		seats: Seat[];
+		past: string[];
+	};
+	type DepartmentDraft = Department & {
+		original: string | null;
+		floors: number;
+		site: boolean;
 	};
 
 	let { data }: { data: PageData } = $props();
@@ -103,6 +131,77 @@
 	let loanError = $state('');
 	let dividendYear = $state(String(new Date().getFullYear()));
 	let dividendRate = $state('100');
+	let currentPassword = $state('');
+	let newPassword = $state('');
+	let confirmPassword = $state('');
+	let passwordVisible = $state(false);
+	let passwordError = $state('');
+	let departmentQuery = $state('');
+	let hideEmptyReports = $state(false);
+	let reportGroup = $state('All');
+	let reportDecisionPreview = $state(false);
+	let committees = $state<Committee[]>([
+		makeCommittee('AUD', 'Audit Committee', 'oversight', 'Audit committee'),
+		makeCommittee('BOD', 'Board of Directors', 'board', 'Board of director'),
+		makeCommittee('ELEC', 'Election Committee', 'oversight', 'Election committee'),
+		makeCommittee('EDUC', 'Education Committee', 'operational', 'Education committee'),
+		makeCommittee('MEDCON', 'Med-Con Committee', 'operational', 'Med-con committee'),
+		makeCommittee('ETHICS', 'Ethics Committee', 'operational', 'Ethics committee'),
+		makeCommittee('GAD', 'GAD Committee', 'operational', 'GAD committee'),
+		makeCommittee('OTHER', 'Other Committee', 'operational', 'Other committee')
+	]);
+	let sites = $state<Site[]>([
+		{ name: 'Bautista Bldg', site: false, floors: 6 },
+		{ name: 'Admin', site: false, floors: 2 },
+		{ name: 'SOIL', site: true, floors: 0 }
+	]);
+	let departments = $state<Department[]>(
+		[
+			['I.T', 'Bautista Bldg', 6],
+			['ENGINEERING', 'Bautista Bldg', 5],
+			['EDUC', 'Bautista Bldg', 4],
+			['ENTREP', 'Bautista Bldg', 3],
+			['BSA', 'Bautista Bldg', 2],
+			['COOP', 'Bautista Bldg', 0],
+			['REGISTRAR', 'Admin', 0],
+			['FINANCE', 'Admin', 1],
+			['HR', 'Admin', 2],
+			['FARM', 'SOIL', 0]
+		].map(([name, building, level]) => ({
+			name: String(name),
+			building: String(building),
+			level: Number(level),
+			label: ''
+		}))
+	);
+	let rosterTitle = $state('');
+	let rosterMembers = $state<Member[]>([]);
+	let confirmText = $state('');
+	let confirmAction = $state<(() => void) | null>(null);
+	let committeeDraft = $state<Committee & { original: string | null }>({
+		...makeCommittee('', '', 'operational', ''),
+		original: null
+	});
+	let committeeStep = $state(1);
+	let committeeError = $state('');
+	let seatDraft = $state<Seat & { name: string }>({
+		id: '',
+		name: '',
+		role: 'Member',
+		took: new Date().toISOString().slice(0, 10)
+	});
+	let departmentDraft = $state<DepartmentDraft>({
+		name: '',
+		building: '',
+		level: 0,
+		label: '',
+		original: null,
+		floors: 1,
+		site: false
+	});
+	let departmentError = $state('');
+	let reportOpen = $state<Record<string, boolean>>({});
+	let pickedReportSegments = $state<Record<string, string>>({});
 	let members = $state<Member[]>([
 		makeMember('2026-0001', 'Santos', 'Maria', 'Member', 4000),
 		makeMember('2026-0002', 'Reyes', 'Jose', 'Member', 4000),
@@ -195,6 +294,123 @@
 		[55000, 0, null],
 		[0, 0, null]
 	];
+	const psocMajors: [string, string, string[]][] = [
+		[
+			'1',
+			'Managers',
+			[
+				'11 Senior government officials, legislators, and chief executives',
+				'12 Administrative and commercial management roles',
+				'13 Production and specialized service management roles',
+				'14 Hospitality, retail, and other service management roles'
+			]
+		],
+		[
+			'2',
+			'Professionals',
+			[
+				'21 Science and engineering specialists',
+				'22 Healthcare professionals',
+				'23 Educators and teaching professionals',
+				'24 Business and administration specialists',
+				'25 Information and communications technology (ICT) professionals',
+				'26 Legal, social, and cultural specialists'
+			]
+		],
+		[
+			'3',
+			'Technicians and Associate Professionals',
+			[
+				'31 Science and engineering associate technicians',
+				'32 Healthcare associate technicians',
+				'33 Business and administration associate professionals',
+				'34 Legal, social, and cultural associate professionals',
+				'35 ICT technicians'
+			]
+		],
+		[
+			'4',
+			'Clerical Support Workers',
+			[
+				'41 General and keyboard office clerks',
+				'42 Customer service clerks',
+				'43 Numerical and material recording clerks',
+				'44 Other clerical support staff'
+			]
+		],
+		[
+			'5',
+			'Service and Sales Workers',
+			[
+				'51 Personal service workers',
+				'52 Retail and sales workers',
+				'53 Personal care workers',
+				'54 Protective services personnel'
+			]
+		],
+		[
+			'6',
+			'Skilled Agricultural, Forestry, and Fishery Workers',
+			[
+				'61 Market-oriented agricultural workers',
+				'62 Market-oriented forestry, fishery, and hunting workers',
+				'63 Subsistence farmers, fishers, and gatherers'
+			]
+		],
+		[
+			'7',
+			'Craft and Related Trades Workers',
+			[
+				'71 Building and construction trades (excluding electricians)',
+				'72 Metal, machinery, and related trades',
+				'73 Handicraft and printing workers',
+				'74 Electrical and electronics trades',
+				'75 Food processing, woodworking, garment, and other craft trades'
+			]
+		],
+		[
+			'8',
+			'Plant and Machine Operators, and Assemblers',
+			[
+				'81 Stationary plant and machine operators',
+				'82 Assemblers',
+				'83 Drivers and mobile plant operators'
+			]
+		],
+		[
+			'9',
+			'Elementary Occupations',
+			[
+				'91 Cleaners and domestic helpers',
+				'92 Agricultural, forestry, and fishery laborers',
+				'93 Mining, construction, manufacturing, and transport laborers',
+				'94 Food preparation assistants',
+				'95 Street and related sales/service workers',
+				'96 Refuse workers and other elementary laborers'
+			]
+		],
+		[
+			'0',
+			'Armed Forces Occupations',
+			[
+				'01 Commissioned military officers',
+				'02 Non-commissioned military officers',
+				'03 Other armed forces ranks'
+			]
+		]
+	];
+	const psocJobMajors = [
+		'managers',
+		'professionals',
+		'technicians and associate professionals',
+		'clerical support workers',
+		'service and sales workers',
+		'skilled agricultural, forestry and fishery workers',
+		'craft and related trades workers',
+		'plant and machine operations, and assemblers',
+		'elementary occupations',
+		'armed forces occupations'
+	];
 	const memberFields = [
 		['last', 'Surname *'],
 		['first', 'First Name *'],
@@ -252,6 +468,15 @@
 			employment: 'Plantilla',
 			coopEmployee: 'No'
 		};
+	}
+
+	function makeCommittee(
+		code: string,
+		name: string,
+		tier: Committee['tier'],
+		role: string
+	): Committee {
+		return { code, name, tier, role, desc: '', seats: [], past: [] };
 	}
 
 	const peso = (value: number) =>
@@ -320,11 +545,544 @@
 				: 'Good evening'
 	);
 	const displayUser = $derived(data.username);
+	const seatMatches = $derived(
+		!seatDraft.id && seatDraft.name.trim().length >= 2
+			? activeMembers.filter((member) =>
+					`${fullName(member)} ${member.id}`
+						.toLowerCase()
+						.includes(seatDraft.name.trim().toLowerCase())
+				)
+			: []
+	);
+	const currentMembers = $derived(members.filter((member) => member.status !== 'Withdrawn'));
+	const organizationUpper = $derived(
+		['AUD', 'BOD', 'ELEC']
+			.map((code) => committees.find((committee) => committee.code === code))
+			.concat(
+				committees.filter(
+					(committee) =>
+						committee.tier !== 'operational' && !['AUD', 'BOD', 'ELEC'].includes(committee.code)
+				)
+			)
+			.filter((committee): committee is Committee => !!committee)
+	);
+	const organizationLower = $derived(
+		committees.filter((committee) => committee.tier === 'operational')
+	);
+	const organizationOfficers = $derived(
+		['Secretary', 'Treasurer'].map((title) => {
+			const ids = new Set(
+				activeMembers.filter((member) => member.role === title).map((member) => member.id)
+			);
+			if (title === 'Secretary') {
+				committees
+					.find((committee) => committee.code === 'BOD')
+					?.seats.filter((seat) => seat.role === 'Secretary')
+					.forEach((seat) => ids.add(seat.id));
+			}
+			const roster = activeMembers.filter((member) => ids.has(member.id));
+			return {
+				title,
+				roster,
+				names: roster.length ? roster.map(fullName).join(', ') : '— Not assigned —'
+			};
+		})
+	);
+	const departmentSummary = $derived(
+		`${sites.length} locations · ${departments.length} departments · ${departments.reduce((count, department) => count + departmentMemberList(department.name).length, 0)} members`
+	);
+	const unassignedMembers = $derived(currentMembers.filter((member) => !member.office));
+	const reportPool = $derived(
+		members.filter((member) => reportGroup === 'All' || member.group === reportGroup)
+	);
+	const committeeChartRows = $derived(
+		committees.map((committee) => ({
+			label: committee.name,
+			count: committeePeople(committee).length
+		}))
+	);
+	const reportSegments = $derived.by(() => {
+		const palette = [
+			'var(--blue)',
+			'var(--accent)',
+			'var(--ok)',
+			'#8b7cf6',
+			'var(--bad)',
+			'var(--warn)',
+			'var(--muted)'
+		];
+		const dimensions: [string, keyof Member][] = [
+			['Gender', 'gender'],
+			['Employment group', 'group'],
+			['Civil status', 'civil'],
+			['Employment status', 'employment'],
+			['Membership class', 'role']
+		];
+		return dimensions.map(([title, key]) => {
+			const counts = new Map<string, number>();
+			currentMembers.forEach((member) => {
+				const value = String(member[key] || '').trim();
+				const label = value && value !== '—' ? value : 'Not recorded';
+				counts.set(label, (counts.get(label) ?? 0) + 1);
+			});
+			const entries = [...counts.entries()];
+			let offset = 0;
+			const parts = entries.map(([label, count], index) => {
+				const start = offset;
+				offset += currentMembers.length ? (count / currentMembers.length) * 100 : 0;
+				return {
+					label,
+					count,
+					color: palette[index % palette.length],
+					start,
+					end: offset,
+					percent: currentMembers.length ? Math.round((count / currentMembers.length) * 100) : 0
+				};
+			});
+			const picked = parts.find((part) => part.label === pickedReportSegments[title]);
+			const gradient = parts.length
+				? `conic-gradient(${parts.map((part) => `${part.color} ${part.start}% ${part.end}%`).join(',')})`
+				: 'var(--line)';
+			return {
+				title,
+				gradient,
+				center: picked ? `${picked.percent}%` : String(currentMembers.length),
+				caption: picked?.label ?? 'Total',
+				parts
+			};
+		});
+	});
+
+	const departmentsByBuilding = $derived.by(() => {
+		const queryText = departmentQuery.trim().toLowerCase();
+		const locations = [...sites, { name: '', site: true, floors: 0 }];
+		return locations.flatMap((location) => {
+			const all = departments.filter((department) => department.building === location.name);
+			const buildingMatches = !queryText || location.name.toLowerCase().includes(queryText);
+			const matching = all.filter(
+				(department) => buildingMatches || department.name.toLowerCase().includes(queryText)
+			);
+			if (!matching.length && (!buildingMatches || !location.name)) return [];
+			let floors: { label: string; departments: Department[] }[];
+			if (location.site) {
+				floors = [{ label: location.name ? 'Ground' : '—', departments: matching }];
+			} else {
+				const levels = new Set(matching.map((department) => department.level));
+				if (!queryText) {
+					for (let level = 0; level <= Math.min(location.floors, 40); level++) levels.add(level);
+				}
+				floors = [...levels]
+					.sort((left, right) => right - left)
+					.map((level) => {
+						const floorDepartments = matching.filter((department) => department.level === level);
+						const picked = floorDepartments[0];
+						return {
+							label: picked
+								? departmentLevelName(picked)
+								: departmentLevelName({ level, label: '' }),
+							departments: floorDepartments
+						};
+					});
+			}
+			return [
+				{
+					name: location.name || 'No building',
+					kind: !location.name
+						? 'Not placed yet'
+						: location.site
+							? 'Open site'
+							: `${location.floors} ${location.floors === 1 ? 'floor' : 'floors'} above ground`,
+					floors
+				}
+			];
+		});
+	});
+	const reportData = $derived.by(() => {
+		const classify = (member: Member) => {
+			if (member.role === 'Organization') return 'org';
+			if (!member.occupation) return 'none';
+			const match = /PSOC (\d{2})/.exec(member.occupation);
+			if (match) return match[1];
+			const index = psocJobMajors.indexOf(member.occupation.toLowerCase());
+			return index < 0 ? 'legacy' : String((index + 1) % 10);
+		};
+		const tally = (test: (code: string) => boolean) => {
+			const all = reportPool.filter((member) => test(classify(member)));
+			const included = all.filter((member) => member.status !== 'Withdrawn');
+			const men = included.filter((member) => member.gender === 'Male').length;
+			const women = included.filter((member) => member.gender === 'Female').length;
+			return [
+				men,
+				women,
+				included.length - men - women,
+				included.length,
+				included.filter((member) => member.status === 'Inactive').length,
+				all.length - included.length
+			];
+		};
+		const keep = (cells: number[]) => !hideEmptyReports || !!cells[3] || !!cells[5];
+		const rows: {
+			key: string;
+			name: string;
+			code?: string;
+			kind: 'major' | 'sub' | 'other';
+			cells: number[];
+			open: boolean;
+		}[] = [];
+		const shown: string[] = [];
+		psocMajors.forEach(([code, name, subs]) => {
+			const cells = tally((value) => value.length <= 2 && value.charAt(0) === code);
+			if (!keep(cells)) return;
+			shown.push(code);
+			rows.push({
+				key: code,
+				name: `${code} — ${name}`,
+				kind: 'major',
+				cells,
+				open: !!reportOpen[code]
+			});
+			if (reportOpen[code]) {
+				subs.forEach((line) => {
+					const subCode = line.slice(0, 2);
+					const subCells = tally((value) => value === subCode);
+					if (keep(subCells))
+						rows.push({
+							key: subCode,
+							code: subCode,
+							name: line.slice(3),
+							kind: 'sub',
+							cells: subCells,
+							open: false
+						});
+				});
+			}
+		});
+		const otherCategories = [
+			['legacy', 'Legacy entries typed prior to PSOC list adoption (unclassified)'],
+			['none', 'Members without a recorded occupation yet'],
+			['org', 'Institutional/organizational members (no individual occupation)']
+		];
+		otherCategories.forEach(([key, name]) => {
+			const cells = tally((value) => value === key);
+			if (keep(cells)) rows.push({ key, name, kind: 'other', cells, open: false });
+		});
+		const totals = tally(() => true);
+		const allOpen = shown.length > 0 && shown.every((key) => reportOpen[key]);
+		const totalByMajor = psocMajors
+			.map(([code, name]) => ({
+				name,
+				count: tally((value) => value.length <= 2 && value.charAt(0) === code)[3]
+			}))
+			.sort((left, right) => right.count - left.count);
+		const age = (member: Member) => {
+			if (!member.birthday) return null;
+			const birth = new Date(`${member.birthday}T00:00:00`);
+			if (Number.isNaN(birth.getTime())) return null;
+			let value = new Date().getFullYear() - birth.getFullYear();
+			if (
+				new Date().getMonth() < birth.getMonth() ||
+				(new Date().getMonth() === birth.getMonth() && new Date().getDate() < birth.getDate())
+			)
+				value--;
+			return value;
+		};
+		const ageBrackets = [
+			{ label: '18–25', min: 18, max: 25 },
+			{ label: '26–35', min: 26, max: 35 },
+			{ label: '36–45', min: 36, max: 45 },
+			{ label: '46–55', min: 46, max: 55 },
+			{ label: '56–64', min: 56, max: 64 },
+			{ label: '65+', min: 65, max: 200 }
+		].map(({ label, min, max }) => {
+			const count = currentMembers.filter((member) => {
+				const value = age(member);
+				return value !== null && value >= min && value <= max;
+			}).length;
+			return {
+				label,
+				count,
+				percent: currentMembers.length ? Math.round((count / currentMembers.length) * 100) : 0
+			};
+		});
+		const maxChart = (counts: number[], min: number) => {
+			const max = Math.max(min, ...counts);
+			const step = Math.max(1, Math.ceil(max / 8));
+			const end = Math.ceil(max / step) * step;
+			return { end, ticks: Array.from({ length: end / step + 1 }, (_, index) => index * step) };
+		};
+		const ageScale = maxChart(
+			ageBrackets.map((entry) => entry.count),
+			4
+		);
+		const ageRows = ageBrackets.map((entry) => ({
+			...entry,
+			width: (entry.count / ageScale.end) * 100,
+			text: `${entry.count} ${entry.count === 1 ? 'member' : 'members'} · ${entry.percent}%`
+		}));
+		const assignedIds = new Set(
+			committeeChartRows.flatMap((entry) => {
+				const committee = committees.find((item) => item.name === entry.label);
+				return committee ? committeePeople(committee).map((member) => member.id) : [];
+			})
+		);
+		const committeeCounts = [
+			...committeeChartRows,
+			{
+				label: 'Unassigned',
+				count: activeMembers.filter((member) => !assignedIds.has(member.id)).length
+			}
+		];
+		const committeeScale = maxChart(
+			committeeCounts.map((entry) => entry.count),
+			8
+		);
+		const men = currentMembers.filter((member) => member.gender === 'Male').length;
+		const women = currentMembers.filter((member) => member.gender === 'Female').length;
+		return {
+			rows,
+			totals,
+			allOpen,
+			shown,
+			major: totalByMajor[0],
+			men,
+			women,
+			menPercent: currentMembers.length ? Math.round((men / currentMembers.length) * 100) : 0,
+			womenPercent: currentMembers.length ? Math.round((women / currentMembers.length) * 100) : 0,
+			ageRows,
+			ageTicks: ageScale.ticks,
+			ageSummary: ageBrackets.filter((entry) => entry.count),
+			committeeRows: committeeCounts.map((entry) => ({
+				...entry,
+				width: (entry.count / committeeScale.end) * 100,
+				text: `${entry.count} ${entry.count === 1 ? 'member' : 'members'} · ${currentMembers.length ? Math.round((entry.count / currentMembers.length) * 100) : 0}%`
+			})),
+			committeeTicks: committeeScale.ticks
+		};
+	});
 
 	function loanBalance(loan: Loan) {
 		return Math.max(
 			0,
 			loan.principal - loan.payments.reduce((sum, payment) => sum + payment.amount, 0)
+		);
+	}
+
+	function committeeAuto(committee: Committee) {
+		return activeMembers.filter(
+			(member) =>
+				member.role === committee.role && !committee.seats.some((seat) => seat.id === member.id)
+		);
+	}
+
+	function committeePeople(committee: Committee) {
+		const seated = committee.seats
+			.map((seat) => members.find((member) => member.id === seat.id))
+			.filter((member): member is Member => !!member && member.status === 'Active');
+		return [...seated, ...committeeAuto(committee)];
+	}
+
+	function departmentLevelName(department: Pick<Department, 'level' | 'label'>) {
+		return (
+			department.label ||
+			(department.level > 0
+				? `${department.level}F`
+				: department.level === 0
+					? 'G'
+					: `B${-department.level}`)
+		);
+	}
+
+	function departmentMemberList(name: string) {
+		return currentMembers.filter((member) => member.office.split(' - ')[0] === name);
+	}
+
+	function openRoster(title: string, roster: Member[]) {
+		rosterTitle = title;
+		rosterMembers = roster;
+		modal = 'roster';
+	}
+
+	function askConfirmation(message: string, action: () => void) {
+		confirmText = message;
+		confirmAction = action;
+		modal = 'confirm';
+	}
+
+	function openCommittee(committee?: Committee, step = 1) {
+		committeeDraft = {
+			...(committee
+				? { ...committee, seats: [...committee.seats], past: [...committee.past] }
+				: makeCommittee('', '', 'operational', '')),
+			original: committee?.code ?? null
+		};
+		committeeStep = step;
+		committeeError = '';
+		seatDraft = { id: '', name: '', role: 'Member', took: today() };
+		modal = 'committee';
+	}
+
+	function validateCommittee() {
+		const name = committeeDraft.name.trim();
+		const code = committeeDraft.code.trim();
+		if (!name || !code) {
+			committeeError = 'Enter a name and a code.';
+			committeeStep = 1;
+			return false;
+		}
+		const duplicate = committees.some(
+			(committee) =>
+				committee.code !== committeeDraft.original &&
+				(committee.code.toLowerCase() === code.toLowerCase() ||
+					committee.name.toLowerCase() === name.toLowerCase())
+		);
+		if (duplicate) {
+			committeeError = 'That name or code is already used.';
+			committeeStep = 1;
+			return false;
+		}
+		return true;
+	}
+
+	function saveCommittee() {
+		if (!validateCommittee()) return;
+		const { original, ...record } = committeeDraft;
+		record.name = record.name.trim();
+		record.code = record.code.trim();
+		record.role = record.role || record.name;
+		committees = original
+			? committees.map((committee) => (committee.code === original ? record : committee))
+			: [...committees, record];
+		modal = '';
+		say('Committee saved (preview)');
+	}
+
+	function addCommitteeSeat() {
+		if (!seatDraft.id) {
+			committeeError = 'Search and pick a member.';
+			return;
+		}
+		if (!seatDraft.took) {
+			committeeError = 'Enter the date they took office.';
+			return;
+		}
+		if (seatDraft.ends && seatDraft.ends < seatDraft.took) {
+			committeeError = 'Term end cannot be before the start.';
+			return;
+		}
+		if (committeeDraft.seats.some((seat) => seat.id === seatDraft.id)) {
+			committeeError = 'That member is already on this committee.';
+			return;
+		}
+		if (
+			seatDraft.role === 'Chairperson' &&
+			committeeDraft.seats.some((seat) => seat.role === 'Chairperson')
+		) {
+			committeeError = 'There is already a chairperson.';
+			return;
+		}
+		const { name: _name, ...seat } = seatDraft;
+		committeeDraft.seats = [...committeeDraft.seats, seat];
+		seatDraft = { id: '', name: '', role: 'Member', took: seatDraft.took };
+		committeeError = '';
+	}
+
+	function openDepartment(department?: Department) {
+		const site = sites.find((item) => item.name === department?.building);
+		departmentDraft = department
+			? {
+					...department,
+					original: department.name,
+					floors: site?.floors ?? 1,
+					site: site?.site ?? false
+				}
+			: { name: '', building: '', level: 0, label: '', original: null, floors: 1, site: false };
+		departmentError = '';
+		modal = 'department';
+	}
+
+	function saveDepartment() {
+		const name = departmentDraft.name.trim();
+		const floors = Number(departmentDraft.floors);
+		const level = Number(departmentDraft.level);
+		if (!name) {
+			departmentError = 'Enter a department name.';
+			return;
+		}
+		if (name.includes(' - ')) {
+			departmentError = 'Use a name without " - ".';
+			return;
+		}
+		if (
+			departments.some(
+				(department) =>
+					department.name !== departmentDraft.original &&
+					department.name.toLowerCase() === name.toLowerCase()
+			)
+		) {
+			departmentError = 'That department already exists.';
+			return;
+		}
+		if (
+			departmentDraft.building &&
+			!departmentDraft.site &&
+			(!Number.isInteger(floors) ||
+				floors < 1 ||
+				floors > 40 ||
+				!Number.isInteger(level) ||
+				level > floors ||
+				level < -5)
+		) {
+			departmentError = 'Floors must be 1–40, and the level from -5 up to the number of floors.';
+			return;
+		}
+		const saved: Department = {
+			name,
+			building: departmentDraft.building,
+			level: departmentDraft.site || !departmentDraft.building ? 0 : level,
+			label: departmentDraft.site ? '' : departmentDraft.label.trim()
+		};
+		departments = departmentDraft.original
+			? departments.map((department) =>
+					department.name === departmentDraft.original ? saved : department
+				)
+			: [...departments, saved];
+		sites = sites.map((site) =>
+			site.name === departmentDraft.building
+				? {
+						...site,
+						site: departmentDraft.site,
+						floors: departmentDraft.site ? site.floors : floors
+					}
+				: site
+		);
+		if (departmentDraft.original) {
+			const oldPrefix = `${departmentDraft.original} - `;
+			const newOffice = saved.building ? `${saved.name} - ${saved.building}` : saved.name;
+			members = members.map((member) =>
+				member.office === departmentDraft.original || member.office.startsWith(oldPrefix)
+					? { ...member, office: newOffice }
+					: member
+			);
+		}
+		modal = '';
+		say(departmentDraft.original ? 'Changes saved (preview)' : 'Department added (preview)');
+	}
+
+	function deleteDepartment() {
+		const oldName = departmentDraft.original;
+		if (!oldName) return;
+		askConfirmation(
+			`Are you sure you want to delete the "${oldName}" department? Its members become unassigned.`,
+			() => {
+				departments = departments.filter((department) => department.name !== oldName);
+				members = members.map((member) =>
+					member.office === oldName || member.office.startsWith(`${oldName} - `)
+						? { ...member, office: '' }
+						: member
+				);
+				modal = '';
+				say('Department deleted (preview)');
+			}
 		);
 	}
 
@@ -634,12 +1392,43 @@
 			email: 'E-mail a password link',
 			withdraw: 'Withdraw Member',
 			loan: 'New Loan Application',
-			declare: 'Declare Dividend Run'
+			declare: 'Declare Dividend Run',
+			logout: 'Log out',
+			roster: rosterTitle,
+			confirm: 'Please confirm',
+			committee: committeeDraft.original ? `Edit ${committeeDraft.name}` : 'Add Committee',
+			department: departmentDraft.original ? 'Edit department' : 'Add department'
 		}[modal as Exclude<Modal, ''>];
 	}
 
 	function closeModal() {
 		modal = '';
+	}
+
+	function changePassword(event: SubmitEvent) {
+		event.preventDefault();
+		if (!currentPassword) {
+			passwordError = 'Enter your current password.';
+			return;
+		}
+		if (newPassword.length < 12) {
+			passwordError = 'The new password needs at least 12 characters.';
+			return;
+		}
+		if (newPassword === currentPassword) {
+			passwordError = 'Choose a password different from the current one.';
+			return;
+		}
+		if (newPassword !== confirmPassword) {
+			passwordError = 'The new passwords do not match.';
+			return;
+		}
+		currentPassword = '';
+		newPassword = '';
+		confirmPassword = '';
+		passwordVisible = false;
+		passwordError = '';
+		say('Password changed (preview)');
 	}
 </script>
 
@@ -679,9 +1468,16 @@
 				{#if menu}
 					<div class="account-menu card">
 						<button class="opt" type="button" onclick={() => go('My account')}>My account</button>
-						<form method="POST" action="?/logout">
-							<button class="opt" type="submit">Logout</button>
-						</form>
+						<button
+							class="opt"
+							type="button"
+							onclick={() => {
+								menu = false;
+								modal = 'logout';
+							}}
+						>
+							Logout
+						</button>
 					</div>
 				{/if}
 			</div>
@@ -1694,6 +2490,563 @@
 					</p>{/if}
 			</section>
 		</main>
+	{:else if view === 'Organization'}
+		<main class="wrap">
+			<div class="row">
+				<h1 class="h1">Organization</h1>
+				<button type="button" class="btn" onclick={() => openCommittee()}>+ Add Committee</button>
+			</div>
+			<section class="card org-card">
+				<div class="org-chart">
+					<button
+						type="button"
+						class="node assembly"
+						style="--committee-color:#8b7cf6"
+						onclick={() => openRoster('General Assembly', activeMembers)}
+					>
+						<b>General Assembly</b>
+						<hr />
+						{activeMembers.length}
+						{activeMembers.length === 1 ? 'member' : 'members'}
+					</button>
+					<div class="stem"></div>
+					<div class="branch upper-branch">
+						{#each organizationUpper as committee (committee.code)}
+							{@const roster = committeePeople(committee)}
+							<div>
+								<button
+									type="button"
+									class="node"
+									style={`--committee-color:${committee.tier === 'board' ? 'var(--blue)' : 'var(--warn)'}`}
+									onclick={() => openCommittee(committee, 2)}
+								>
+									<b>{committee.name}</b>
+									<hr />
+									{roster.length
+										? `${roster.length} ${roster.length === 1 ? 'member' : 'members'}`
+										: 'No members yet'}{#each roster.slice(0, 3) as person}<span
+											class="node-roster-name"
+										>
+											{fullName(person)}
+										</span>{/each}
+								</button>
+							</div>
+						{/each}
+					</div>
+					{#each organizationOfficers as officer (officer.title)}
+						<div>
+							<div class="stem"></div>
+							<div class="officer-node">
+								<button
+									type="button"
+									class="node"
+									style="--committee-color:#8b7cf6"
+									onclick={() =>
+										officer.roster.length
+											? openRoster(officer.title, officer.roster)
+											: say(
+													`${officer.title} is set through the Cooperative Role on the member form.`
+												)}
+								>
+									<b>{officer.title}</b>
+									<hr />
+									{officer.names}
+								</button>
+							</div>
+						</div>
+					{/each}
+					<div class="stem"></div>
+					<div class="branch lower-branch">
+						{#each organizationLower as committee (committee.code)}
+							{@const roster = committeePeople(committee)}
+							<div>
+								<button
+									type="button"
+									class="node"
+									style="--committee-color:var(--ok)"
+									onclick={() => openCommittee(committee, 2)}
+								>
+									<b>{committee.name}</b>
+									<hr />
+									{roster.length
+										? `${roster.length} ${roster.length === 1 ? 'member' : 'members'}`
+										: 'No members yet'}{#each roster.slice(0, 3) as person}<span
+											class="node-roster-name"
+										>
+											{fullName(person)}
+										</span>{/each}
+								</button>
+							</div>
+						{/each}
+					</div>
+				</div>
+			</section>
+			<p class="muted">
+				Based on RA 9520 (Philippine Cooperative Code)<br />· Click any committee to manage members<br
+				/>
+				· Secretary and Treasurer are derived from BOD seats and each active member's Cooperative Role<br
+				/>
+				· Names come from committee seats and member roles
+			</p>
+			<section class="card">
+				<div class="row start"><h2>All Committees</h2></div>
+				{#each committees as committee (committee.code)}
+					{@const roster = committeePeople(committee)}
+					{@const chairSeat = committee.seats.find(
+						(seat) => seat.role === 'Chairperson' && roster.some((person) => person.id === seat.id)
+					)}
+					{@const chair = chairSeat
+						? members.find((person) => person.id === chairSeat.id)
+						: undefined}
+					{@const fromRole = committeeAuto(committee)}
+					<div class="committee-row">
+						<span
+							class="committee-icon"
+							style={`--committee-color:${committee.tier === 'board' ? 'var(--blue)' : committee.tier === 'oversight' ? 'var(--warn)' : 'var(--ok)'}`}
+						>
+							{committee.code}
+						</span>
+						<div class="person-main">
+							<b>{committee.name}</b><span class="code">{committee.code}</span>
+							<p class="muted">
+								{chair ? `Chairperson: ${fullName(chair)}` : 'No chairperson assigned'} · {roster.length}
+								{roster.length === 1 ? 'member' : 'members'}
+							</p>
+							<p class="muted">
+								{fromRole.length
+									? `From the member form: ${fromRole.map(fullName).join(', ')}`
+									: ''}
+							</p>
+						</div>
+						<button
+							type="button"
+							class="opt icon-button"
+							aria-label={`Edit ${committee.name}`}
+							onclick={() => openCommittee(committee, 1)}
+						>
+							Edit
+						</button>
+						<button
+							type="button"
+							class="opt danger"
+							aria-label={`Delete ${committee.name}`}
+							onclick={() =>
+								askConfirmation(
+									`Are you sure you want to delete the "${committee.name}" committee?`,
+									() => {
+										committees = committees.filter((item) => item.code !== committee.code);
+										modal = '';
+										say('Committee deleted (preview)');
+									}
+								)}
+						>
+							Delete
+						</button>
+					</div>
+				{/each}
+			</section>
+		</main>
+	{:else if view === 'Departments'}
+		<main class="wrap">
+			<div class="row">
+				<h1 class="h1">Departments</h1>
+				<button type="button" class="btn" onclick={() => openDepartment()}>+ Add Department</button>
+			</div>
+			<div class="row start search-row">
+				<input
+					class="in search-input"
+					type="search"
+					placeholder="Search departments or buildings"
+					bind:value={departmentQuery}
+				/>
+				<b class="muted">{departmentSummary}</b>
+			</div>
+			<div class="wide department-grid">
+				{#each departmentsByBuilding as building (building.name)}
+					<section class="card">
+						<h2>{building.name}</h2>
+						<p class="muted building-kind">{building.kind}</p>
+						{#each building.floors as floor (floor.label)}
+							<div class="floor-row">
+								<div class="slab">{floor.label}</div>
+								<div class="wire"></div>
+								<div class="floor-departments">
+									{#each floor.departments as department (department.name)}
+										{@const deptMembers = departmentMemberList(department.name)}
+										<span class="department-pill">
+											<button
+												type="button"
+												onclick={() => openRoster(department.name, deptMembers)}
+											>
+												{department.name}<svg
+													width="15"
+													height="15"
+													viewBox="0 0 24 24"
+													fill="none"
+													stroke="currentColor"
+													stroke-width="2"
+													aria-hidden="true"
+												>
+													<circle cx="9" cy="8" r="3.5"></circle><path
+														d="M3 20c0-8 12-8 12 0M16 5c4 0 4 6 0 6M18 14c3 1 3 4 3 6"
+													></path>
+												</svg>{deptMembers.length}
+											</button><button
+												type="button"
+												aria-label={`Edit ${department.name}`}
+												onclick={() => openDepartment(department)}
+											>
+												Edit
+											</button>
+										</span>
+									{/each}
+								</div>
+							</div>
+						{/each}
+					</section>
+				{/each}
+			</div>
+			{#if !departmentsByBuilding.length}<p class="muted centered">
+					No departments or buildings match.
+				</p>{/if}
+			<button
+				type="button"
+				class="node unassigned"
+				style="--committee-color:var(--muted)"
+				onclick={() => openRoster('Unassigned', unassignedMembers)}
+			>
+				<b>Unassigned</b>
+				<p class="muted">Members with no office</p>
+				<span class="tag">
+					{unassignedMembers.length}
+					{unassignedMembers.length === 1 ? 'member' : 'members'}
+				</span>
+			</button>
+		</main>
+	{:else if view === 'Reports'}
+		<main class="wrap">
+			<div>
+				<h1 class="h1">Reports</h1>
+				<p class="muted">Member reports and PSOC demographics</p>
+			</div>
+			<div class="grid">
+				{#each [['Total members', members.length, 'var(--blue)'], ['Active', activeMembers.length, 'var(--ok)'], ['Inactive', members.filter((member) => member.status === 'Inactive').length, 'var(--warn)'], ['Withdrawn', members.filter((member) => member.status === 'Withdrawn').length, 'var(--bad)']] as [label, value, color]}
+					<div class="card report-kpi" style={`--report-color:${color}`}>
+						<div class="label">{label}</div>
+						<div class="big">{value}</div>
+					</div>
+				{/each}
+			</div>
+			<section class="card">
+				<h2>Members by occupation (PSOC)</h2>
+				<div
+					class="gender-summary"
+					role="img"
+					aria-label={`${reportData.men} men and ${reportData.women} women`}
+				>
+					<span style={`width:${reportData.menPercent}%;background:var(--blue)`}></span>
+					<span style={`width:${reportData.womenPercent}%;background:var(--accent)`}></span>
+				</div>
+				<div class="row">
+					<span class="muted">
+						<span class="blue-dot">●</span> Men {reportData.menPercent}% · {reportData.men} &nbsp;
+						<span class="gold-dot">●</span>
+						Women {reportData.womenPercent}% · {reportData.women}
+					</span><span class="muted">
+						{reportData.major?.count
+							? `Top sector (${reportGroup}): ${reportData.major.name} (${reportData.major.count})`
+							: 'No classified occupations'}
+					</span>
+				</div>
+				<div class="row report-controls">
+					<label class="row start filter-label">
+						By employment group
+						<select class="in report-select" bind:value={reportGroup}>
+							<option>All</option><option>Faculty</option><option>Admin</option>
+						</select>
+					</label>
+					<div class="row start">
+						<button
+							type="button"
+							class="opt"
+							onclick={() => say('Preview only — no report file was exported.')}
+						>
+							Export Report
+						</button>
+					</div>
+					<div class="row start">
+						<button
+							type="button"
+							class="opt"
+							aria-pressed={hideEmptyReports}
+							onclick={() => (hideEmptyReports = !hideEmptyReports)}
+						>
+							Hide empty categories: {hideEmptyReports ? 'On' : 'Off'}
+						</button>
+						<button
+							type="button"
+							class="opt"
+							onclick={() => {
+								reportOpen = reportData.allOpen
+									? {}
+									: Object.fromEntries(reportData.shown.map((key) => [key, true]));
+							}}
+						>
+							{reportData.allOpen ? 'Collapse all' : 'Expand all'}
+						</button>
+					</div>
+				</div>
+				<div class="report-table">
+					<table>
+						<thead>
+							<tr>
+								<th>Occupation group</th><th class="num">Men</th><th class="num">Women</th><th
+									class="num"
+								>
+									Not recorded
+								</th><th class="num">Members</th><th class="num">Of whom inactive</th><th
+									class="num"
+								>
+									Left the co-op (not counted)
+								</th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each reportData.rows as row (row.key)}
+								<tr class:major-row={row.kind === 'major'}>
+									<td>
+										{#if row.kind === 'major'}
+											<button
+												type="button"
+												class="tree"
+												aria-expanded={row.open}
+												onclick={() => (reportOpen[row.key] = !reportOpen[row.key])}
+											>
+												<span class:expanded={row.open} class="arrow">▸</span><span>
+													{row.name}
+												</span>
+											</button>
+										{:else if row.kind === 'sub'}
+											<div class="tree sub">
+												<span class="code">{row.code}</span><span>{row.name}</span>
+											</div>
+										{:else}
+											<div class="tree sub"><span class="dot">•</span><span>{row.name}</span></div>
+										{/if}
+									</td>
+									{#each row.cells as cell}<td
+											class="num"
+											style={`color:${cell ? 'var(--accent)' : 'var(--line)'};font-weight:${cell ? 800 : 400}`}
+										>
+											{cell}
+										</td>{/each}
+								</tr>
+							{/each}
+						</tbody>
+						<tfoot>
+							<tr>
+								<td>Total</td>{#each reportData.totals as total}<td class="num">{total}</td>{/each}
+							</tr>
+						</tfoot>
+					</table>
+				</div>
+			</section>
+			<section class="card">
+				<h2>Age distribution</h2>
+				{#each reportData.ageRows as row}
+					<div class="hrow" title={`${row.label}: ${row.count} members`}>
+						<span class="name">{row.label}</span>
+						<div class="track"><span class="hbar" style={`width:${row.width}%`}></span></div>
+						<span class="val">{row.text}</span>
+					</div>
+				{/each}
+				<div class="hrow">
+					<span class="name"></span>
+					<div class="chart-ticks">
+						{#each reportData.ageTicks as tick}<span>{tick}</span>{/each}
+					</div>
+					<span class="val"></span>
+				</div>
+			</section>
+			<div class="wide">
+				{#each reportSegments.slice(0, 4) as segment (segment.title)}
+					<section class="card centered">
+						<h2>{segment.title}</h2>
+						<div
+							class="report-donut"
+							role="img"
+							aria-label={`${segment.title}: ${segment.caption}, ${segment.center}`}
+							style={`background:${segment.gradient}`}
+						>
+							<div><b>{segment.center}</b><span class="muted">{segment.caption}</span></div>
+						</div>
+						<div class="row start report-legend">
+							{#each segment.parts as part (part.label)}
+								<button
+									type="button"
+									class="opt"
+									aria-pressed={pickedReportSegments[segment.title] === part.label}
+									onclick={() =>
+										(pickedReportSegments[segment.title] =
+											pickedReportSegments[segment.title] === part.label ? '' : part.label)}
+									style="white-space:normal"
+								>
+									<span style={`color:${part.color}`}>●</span>{part.label}: {part.count} ({part.percent}%)
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/each}
+			</div>
+			<section class="card">
+				<h2>Members by committee</h2>
+				{#each reportData.committeeRows as row}
+					<div class="hrow" title={`${row.label}: ${row.count} members`}>
+						<span class="name">{row.label}</span>
+						<div class="track chart-track">
+							<div class="chart-grids">
+								{#each reportData.committeeTicks as _}<span></span>{/each}
+							</div>
+							<span class="hbar" style={`width:${row.width}%`}></span>
+						</div>
+						<span class="val">{row.text}</span>
+					</div>
+				{/each}
+				<div class="hrow">
+					<span class="name"></span>
+					<div class="chart-ticks">
+						{#each reportData.committeeTicks as tick}<span>{tick}</span>{/each}
+					</div>
+					<span class="val"></span>
+				</div>
+			</section>
+			<div class="wide">
+				{#each reportSegments.slice(4) as segment (segment.title)}
+					<section class="card centered">
+						<h2>{segment.title}</h2>
+						<div
+							class="report-donut"
+							role="img"
+							aria-label={`${segment.title}: ${segment.caption}, ${segment.center}`}
+							style={`background:${segment.gradient}`}
+						>
+							<div><b>{segment.center}</b><span class="muted">{segment.caption}</span></div>
+						</div>
+						<div class="row start report-legend">
+							{#each segment.parts as part (part.label)}
+								<button
+									type="button"
+									class="opt"
+									aria-pressed={pickedReportSegments[segment.title] === part.label}
+									onclick={() =>
+										(pickedReportSegments[segment.title] =
+											pickedReportSegments[segment.title] === part.label ? '' : part.label)}
+									style="white-space:normal"
+								>
+									<span style={`color:${part.color}`}>●</span>{part.label}: {part.count} ({part.percent}%)
+								</button>
+							{/each}
+						</div>
+					</section>
+				{/each}
+				<section class="card">
+					<h2>Age bracket summary</h2>
+					{#each reportData.ageSummary as row}
+						<div class="age-summary-row">
+							<div class="row">
+								<b>{row.label}</b><span class="muted">
+									{row.count}
+									{row.count === 1 ? 'member' : 'members'}
+								</span>
+							</div>
+							<div class="age-summary-track">
+								<span class="hbar" style={`width:${row.percent}%`}></span>
+							</div>
+						</div>
+					{/each}
+				</section>
+			</div>
+			<section class="card">
+				<div class="row">
+					<div class="row start"><h2>Decision activity</h2></div>
+					<button
+						type="button"
+						class="opt"
+						aria-pressed={reportDecisionPreview}
+						onclick={() => (reportDecisionPreview = !reportDecisionPreview)}
+					>
+						Preview filled state
+					</button>
+				</div>
+				{#if reportDecisionPreview}
+					<div class="committee-row">
+						<span class="tag status">✓ Approved</span>
+						<div class="person-main">
+							<b>Update member address</b>
+							<p class="muted">Approved · 11/29/2026</p>
+						</div>
+					</div>
+					<div class="committee-row">
+						<span class="tag danger">✕ Rejected</span>
+						<div class="person-main">
+							<b>Change capital amount</b>
+							<p class="muted">Rejected · 11/28/2026</p>
+						</div>
+					</div>
+				{:else}
+					<div class="decision-empty">
+						<b>No decisions yet</b>
+						<p class="muted">Approved and rejected requests will appear here.</p>
+					</div>
+				{/if}
+			</section>
+		</main>
+	{:else if view === 'My account'}
+		<main class="wrap account-wrap">
+			<div>
+				<h1 class="h1">My account</h1>
+				<p class="muted">Signed in as {displayUser} (Staff)</p>
+			</div>
+			<form class="card account-form" onsubmit={changePassword}>
+				<div>
+					<h2>Change your password</h2>
+					<p class="muted">
+						Changes the password you sign in with. Any other place you are signed in is signed out;
+						this one stays signed in.
+					</p>
+				</div>
+				<label class="lab">
+					Current password<input
+						class="in"
+						type={passwordVisible ? 'text' : 'password'}
+						autocomplete="current-password"
+						bind:value={currentPassword}
+					/>
+				</label>
+				<label class="lab">
+					New password<input
+						class="in"
+						type={passwordVisible ? 'text' : 'password'}
+						autocomplete="new-password"
+						bind:value={newPassword}
+					/>
+				</label>
+				<p class="muted">At least 12 characters.</p>
+				<label class="lab">
+					Confirm new password<input
+						class="in"
+						type={passwordVisible ? 'text' : 'password'}
+						autocomplete="new-password"
+						bind:value={confirmPassword}
+					/>
+				</label>
+				<button type="button" class="link" onclick={() => (passwordVisible = !passwordVisible)}>
+					{passwordVisible ? 'Hide passwords' : 'Show passwords'}
+				</button>
+				<div class="error-text" role="alert">{passwordError}</div>
+				<button type="submit" class="btn">Change password</button>
+			</form>
+		</main>
 	{:else}
 		<main class="wrap">
 			<section class="card soon">
@@ -1722,7 +3075,325 @@
 						×
 					</button>
 				</div>
-				{#if modal === 'unsaved'}
+				{#if modal === 'roster'}
+					<p class="muted">
+						{rosterMembers.length
+							? `${rosterMembers.length} ${rosterMembers.length === 1 ? 'member' : 'members'}`
+							: 'No members yet.'}
+					</p>
+					{#each rosterMembers as person (person.id)}
+						<button
+							type="button"
+							class="person"
+							onclick={() => {
+								memberId = person.id;
+								show('profile');
+							}}
+						>
+							<span class="avatar">{initials(person)}</span><span class="person-main">
+								<b>{fullName(person)}</b><span class="muted block">{person.id}</span>
+							</span><b>›</b>
+						</button>
+					{/each}
+				{:else if modal === 'confirm'}
+					<p class="muted">{confirmText}</p>
+					<div class="row end">
+						<button class="opt" type="button" onclick={closeModal}>No</button>
+						<button
+							class="btn"
+							type="button"
+							onclick={() => {
+								const action = confirmAction;
+								confirmAction = null;
+								action?.();
+							}}
+						>
+							Yes
+						</button>
+					</div>
+				{:else if modal === 'committee'}
+					<div class="row start committee-steps">
+						<button
+							type="button"
+							class="opt"
+							aria-pressed={committeeStep === 1}
+							onclick={() => {
+								committeeStep = 1;
+								committeeError = '';
+							}}
+						>
+							1 · Committee Info
+						</button>
+						<span class="muted">→</span>
+						<button
+							type="button"
+							class="opt"
+							aria-pressed={committeeStep === 2}
+							onclick={() => {
+								if (validateCommittee()) {
+									committeeStep = 2;
+									committeeError = '';
+								}
+							}}
+						>
+							2 · Members
+						</button>
+					</div>
+					{#if committeeStep === 1}
+						<label class="lab">
+							Committee name *<input class="in" bind:value={committeeDraft.name} />
+						</label>
+						<div class="form-grid">
+							<label class="lab">
+								Abbreviation code *<input
+									class="in"
+									value={committeeDraft.code}
+									oninput={(event) =>
+										(committeeDraft.code = event.currentTarget.value.toUpperCase().slice(0, 8))}
+								/>
+							</label>
+							<label class="lab">
+								Level<select class="in" bind:value={committeeDraft.tier}>
+									<option value="operational">Operational committee</option><option
+										value="oversight"
+									>
+										Oversight committee
+									</option><option value="board">Board</option>
+								</select>
+							</label>
+						</div>
+						<label class="lab">
+							Description (optional)<textarea class="in" rows="2" bind:value={committeeDraft.desc}
+							></textarea>
+						</label>
+						<div class="error-text" role="alert">{committeeError}</div>
+						<div class="row end">
+							<button type="button" class="opt" onclick={closeModal}>Cancel</button><button
+								type="button"
+								class="btn"
+								onclick={() => {
+									if (validateCommittee()) {
+										committeeStep = 2;
+										committeeError = '';
+									}
+								}}
+							>
+								Next: Members →
+							</button>
+						</div>
+					{:else}
+						<div class="dash">
+							<b>Add Member to Committee</b>
+							<label class="lab">
+								Member<input
+									class="in"
+									placeholder="Search by name or membership ID"
+									bind:value={seatDraft.name}
+									oninput={() => (seatDraft.id = '')}
+								/>
+							</label>
+							<div class="row start">
+								{#each seatMatches as person (person.id)}
+									<button
+										type="button"
+										class="opt"
+										onclick={() =>
+											(seatDraft = { ...seatDraft, id: person.id, name: fullName(person) })}
+									>
+										{fullName(person)} · {person.id}
+									</button>
+								{/each}
+							</div>
+							<label class="lab">
+								Role<select class="in" bind:value={seatDraft.role}>
+									<option>Member</option><option>Chairperson</option><option>
+										Vice chairperson
+									</option><option>Secretary</option>
+								</select>
+							</label>
+							<div class="form-grid">
+								<label class="lab">
+									Took office<input class="in" type="date" bind:value={seatDraft.took} />
+								</label>
+								<label class="lab">
+									Term ends (optional)<input class="in" type="date" bind:value={seatDraft.ends} />
+								</label>
+							</div>
+							<div class="error-text" role="alert">{committeeError}</div>
+							<button type="button" class="btn" onclick={addCommitteeSeat}>
+								+ Add to Committee
+							</button>
+						</div>
+						<b>Committee Members ({committeeDraft.seats.length})</b>
+						{#if !committeeDraft.seats.length}<div class="dash">
+								<p class="muted centered">
+									No one has been added to this committee yet. Add members above.
+								</p>
+							</div>{/if}
+						{#each committeeDraft.seats as seat, index (seat.id)}
+							{@const person = members.find((member) => member.id === seat.id)}
+							<div class="committee-row">
+								<div class="person-main">
+									<b>{person ? fullName(person) : seat.id}</b>
+									<p class="muted">
+										{seat.role} · took office {seat.took}{seat.ends ? ` · ends ${seat.ends}` : ''}
+									</p>
+								</div>
+								<button
+									type="button"
+									class="opt danger"
+									onclick={() => {
+										const name = person ? fullName(person) : seat.id;
+										committeeDraft.seats = committeeDraft.seats.filter(
+											(_, seatIndex) => seatIndex !== index
+										);
+										committeeDraft.past = [...committeeDraft.past, `${name} · ${seat.role}`];
+									}}
+								>
+									Remove
+								</button>
+							</div>
+						{/each}
+						<div>
+							<div class="label">
+								By their Cooperative Role ({committeeAuto(committeeDraft).length})
+							</div>
+							{#each committeeAuto(committeeDraft) as person}<p class="muted">
+									{fullName(person)}
+								</p>{/each}
+						</div>
+						<div>
+							<div class="label">Past members</div>
+							{#each committeeDraft.past as past}<p class="muted">
+									{past}
+								</p>{/each}{#if !committeeDraft.past.length}<p class="muted">None.</p>{/if}
+						</div>
+						<div class="row">
+							<button
+								type="button"
+								class="opt"
+								onclick={() => {
+									committeeStep = 1;
+									committeeError = '';
+								}}
+							>
+								← Edit Info
+							</button><button type="button" class="btn" onclick={saveCommittee}>Done</button>
+						</div>
+					{/if}
+				{:else if modal === 'department'}
+					<label class="lab">
+						Department name *<input
+							class="in"
+							placeholder="e.g. Human Resources"
+							bind:value={departmentDraft.name}
+						/>
+					</label>
+					<label class="lab">
+						Building<select
+							class="in"
+							value={departmentDraft.building}
+							onchange={(event) => {
+								const building = event.currentTarget.value;
+								const site = sites.find((item) => item.name === building);
+								departmentDraft.building = building;
+								departmentDraft.floors = site?.floors || 1;
+								departmentDraft.site = site?.site ?? false;
+							}}
+						>
+							<option value="">No building</option>{#each sites as site (site.name)}<option
+									value={site.name}
+								>
+									{site.name}
+								</option>{/each}
+						</select>
+					</label>
+					{#if !departmentDraft.building}<p class="muted">
+							Optional — leave blank for an office with no building yet.
+						</p>{:else}
+						<div class="row start">
+							<button
+								type="button"
+								class="opt"
+								aria-pressed={!departmentDraft.site}
+								onclick={() => (departmentDraft.site = false)}
+							>
+								Building
+							</button><button
+								type="button"
+								class="opt"
+								aria-pressed={departmentDraft.site}
+								onclick={() => (departmentDraft.site = true)}
+							>
+								Open site
+							</button>
+						</div>
+						{#if !departmentDraft.site}
+							<div class="form-grid">
+								<label class="lab">
+									Building floors<input
+										class="in"
+										type="number"
+										min="1"
+										max="40"
+										bind:value={departmentDraft.floors}
+									/>
+								</label>
+								<label class="lab">
+									This office's level<input
+										class="in"
+										type="number"
+										min="-5"
+										bind:value={departmentDraft.level}
+									/>
+								</label>
+							</div>
+							<label class="lab">
+								Level label (optional)<input
+									class="in"
+									placeholder="-F"
+									maxlength="6"
+									bind:value={departmentDraft.label}
+								/>
+							</label>
+							<p class="muted">
+								Level 0 is the ground floor, 1 and up are upper floors, and negative numbers are
+								basement levels. A label such as UG or LG replaces the number.
+							</p>
+						{:else}<div class="dash">
+								<p class="muted">Ground-level camp or farm — no floors to set.</p>
+							</div>{/if}
+					{/if}
+					<div class="error-text" role="alert">{departmentError}</div>
+					<div class="row">
+						<div>
+							{#if departmentDraft.original}<button
+									type="button"
+									class="opt danger"
+									onclick={deleteDepartment}
+								>
+									Delete
+								</button>{/if}
+						</div>
+						<div class="row start">
+							<button type="button" class="opt" onclick={closeModal}>Cancel</button><button
+								type="button"
+								class="btn"
+								onclick={saveDepartment}
+							>
+								{departmentDraft.original ? 'Save changes' : 'Add department'}
+							</button>
+						</div>
+					</div>
+				{:else if modal === 'logout'}
+					<p class="muted">Are you sure you want to log out?</p>
+					<div class="row end">
+						<button class="opt" type="button" onclick={closeModal}>Cancel</button>
+						<form method="POST" action="?/logout">
+							<button class="btn" type="submit">Log out</button>
+						</form>
+					</div>
+				{:else if modal === 'unsaved'}
 					<p class="muted">You have unsaved changes. Leave without saving?</p>
 					<div class="row end">
 						<button class="opt" type="button" onclick={closeModal}>Stay</button><button
@@ -2629,7 +4300,38 @@
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
+		border-color: rgba(255, 255, 255, 0.14);
+		background: #0f172a;
+		color: #fff;
 		animation: up 0.25s ease both;
+	}
+	.modal h2 {
+		color: #fff;
+		font-weight: 800;
+	}
+	.modal .lab {
+		color: #e2e8f0;
+		font-weight: 500;
+	}
+	.modal .muted {
+		color: #cbd5e1;
+	}
+	.modal .in {
+		border-color: rgba(255, 255, 255, 0.2);
+		background: #111c33;
+		color: #fff;
+	}
+	.modal .opt:not([aria-pressed='true']) {
+		color: #e2e8f0;
+	}
+	.modal .error-text,
+	.modal .danger {
+		color: #fca5a5;
+	}
+	.modal .warning {
+		border-color: #fca5a5;
+		background: rgba(127, 29, 29, 0.3);
+		color: #fca5a5;
 	}
 	.modal-heading {
 		flex-wrap: nowrap;
@@ -2653,6 +4355,451 @@
 		background: rgba(220, 38, 60, 0.14);
 		color: var(--bad);
 		font-weight: 700;
+	}
+	.org-card {
+		overflow-x: auto;
+	}
+	.org-chart {
+		min-width: 900px;
+		text-align: center;
+	}
+	.assembly {
+		max-width: 240px;
+		margin: auto;
+	}
+	.node {
+		width: 100%;
+		padding: 12px;
+		border: 1.5px solid var(--committee-color, #8b7cf6);
+		border-top-width: 5px;
+		border-radius: 14px;
+		background: var(--bg2);
+		color: var(--text);
+		font:
+			500 13px 'Plus Jakarta Sans',
+			system-ui,
+			sans-serif;
+		cursor: pointer;
+		transition:
+			transform 0.2s,
+			box-shadow 0.2s;
+		animation: fade 0.5s ease both;
+	}
+	.node:hover {
+		transform: translateY(-3px);
+		box-shadow: 0 12px 26px rgba(0, 0, 0, 0.25);
+	}
+	.node hr {
+		border: 0;
+		border-top: 1px solid var(--line);
+	}
+	.node-roster-name {
+		display: block;
+		margin-top: 4px;
+		color: var(--muted);
+		font-size: 12px;
+	}
+	.officer-node {
+		max-width: 240px;
+		margin: auto;
+	}
+	.stem {
+		width: 2px;
+		height: 22px;
+		margin: auto;
+		background: var(--muted);
+		opacity: 0.5;
+	}
+	.branch {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: 1fr;
+		align-items: start;
+	}
+	.branch > div {
+		position: relative;
+		padding: 22px 6px 0;
+	}
+	.branch > div::before {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: 0;
+		right: 0;
+		border-top: 2px solid var(--muted);
+		opacity: 0.5;
+	}
+	.branch > div:first-child::before {
+		left: 50%;
+	}
+	.branch > div:last-child::before {
+		right: 50%;
+	}
+	.branch > div::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		left: calc(50% - 1px);
+		height: 22px;
+		border-left: 2px solid var(--muted);
+		opacity: 0.5;
+	}
+	.lower-branch {
+		grid-template-columns: repeat(5, minmax(140px, 1fr));
+	}
+	.committee-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 12px;
+		margin-top: 10px;
+		border: 1px solid var(--line);
+		border-radius: 14px;
+	}
+	.committee-icon {
+		width: 44px;
+		height: 44px;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--committee-color, var(--accent));
+		border-radius: 12px;
+		color: var(--committee-color, var(--accent));
+		font-size: 11px;
+		font-weight: 800;
+	}
+	.icon-button {
+		padding: 0 12px;
+	}
+	.department-grid {
+		align-items: start;
+	}
+	.floor-row {
+		display: flex;
+		align-items: center;
+		min-height: 56px;
+	}
+	.building-kind {
+		margin-bottom: 12px;
+	}
+	.slab {
+		width: 86px;
+		align-self: stretch;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid var(--accent);
+		border-bottom-width: 5px;
+		background: var(--bg2);
+		font-size: 12px;
+		font-weight: 800;
+	}
+	.wire {
+		width: 26px;
+		border-top: 2px dashed var(--muted);
+		opacity: 0.6;
+	}
+	.department-pill {
+		display: inline-flex;
+		align-items: center;
+		border: 1.5px solid var(--line);
+		border-radius: 999px;
+		background: var(--bg2);
+		overflow: hidden;
+		transition: border-color 0.2s;
+	}
+	.department-pill:hover {
+		border-color: var(--accent);
+	}
+	.department-pill button {
+		min-height: 44px;
+		padding: 0 12px;
+		border: 0;
+		background: transparent;
+		color: var(--text);
+		font-size: 12px;
+		font-weight: 800;
+		cursor: pointer;
+		display: inline-flex;
+		align-items: center;
+		gap: 7px;
+	}
+	.department-pill button + button {
+		border-left: 1px solid var(--line);
+	}
+	.department-pill svg {
+		color: var(--accent);
+	}
+	.floor-departments {
+		flex: 1;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+		padding: 5px 0;
+	}
+	.floor-departments:empty {
+		min-height: 12px;
+	}
+	.unassigned {
+		max-width: 300px;
+		align-self: flex-end;
+		text-align: left;
+	}
+	.report-kpi {
+		border-top: 4px solid var(--report-color);
+	}
+	.report-controls,
+	.report-legend {
+		justify-content: flex-start;
+		margin: 14px 0;
+	}
+	.report-select {
+		width: auto;
+	}
+	.report-table {
+		max-height: 520px;
+		overflow: auto;
+		border: 1px solid var(--line);
+		border-radius: 14px;
+	}
+	.report-table th,
+	.report-table td {
+		white-space: normal;
+	}
+	.report-table table {
+		min-width: 860px;
+	}
+	.report-table thead th {
+		position: sticky;
+		top: 0;
+		z-index: 2;
+		background: var(--bg2);
+	}
+	.report-table tfoot td {
+		position: sticky;
+		bottom: 0;
+		z-index: 2;
+		background: var(--bg2);
+		border-top: 2px solid var(--accent);
+		border-bottom: 0;
+		font-weight: 800;
+	}
+	.report-table th:first-child,
+	.report-table td:first-child {
+		width: 52%;
+		min-width: 420px;
+		text-align: left;
+	}
+	.report-table td {
+		padding: 6px 10px;
+	}
+	.report-table .sub {
+		font-weight: 800;
+	}
+	.gender-summary {
+		display: flex;
+		height: 14px;
+		margin: 12px 0 6px;
+		border-radius: 14px;
+		overflow: hidden;
+		background: var(--line);
+	}
+	.gender-summary span {
+		transition: width 0.4s ease;
+	}
+	.tree {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		width: 100%;
+		line-height: 1.45;
+		text-align: left;
+	}
+	button.tree {
+		align-items: center;
+		min-height: 36px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--text);
+		font-size: 14px;
+		font-weight: 800;
+		cursor: pointer;
+	}
+	.tree > span:last-child {
+		flex: 1;
+		min-width: 0;
+	}
+	.arrow {
+		width: 12px;
+		flex: 0 0 12px;
+		color: #fbbf24;
+		transition: transform 0.22s ease;
+	}
+	.arrow.expanded {
+		transform: rotate(90deg);
+	}
+	.tree.sub {
+		box-sizing: border-box;
+		padding-left: 22px;
+	}
+	.code {
+		display: inline-block;
+		min-width: 30px;
+		padding: 1px 6px;
+		border: 1px solid var(--line);
+		border-radius: 5px;
+		color: var(--muted);
+		font:
+			700 11px/1.45 'JetBrains Mono',
+			monospace;
+		text-align: center;
+	}
+	.dot {
+		width: 30px;
+		flex: 0 0 30px;
+		color: var(--muted);
+		text-align: center;
+	}
+	.hrow {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 5px 0;
+		font-size: 12px;
+	}
+	.hrow .name {
+		width: 130px;
+		flex: 0 0 130px;
+		font-weight: 700;
+	}
+	.hrow .val {
+		width: 130px;
+		flex: 0 0 130px;
+		color: var(--muted);
+	}
+	.track {
+		position: relative;
+		flex: 1;
+		height: 24px;
+		border-radius: 0 12px 12px 0;
+		background-image: repeating-linear-gradient(to bottom, var(--line) 0 4px, transparent 4px 8px);
+		background-size: 1px 100%;
+		background-repeat: no-repeat;
+	}
+	.chart-track {
+		background-image: none;
+	}
+	.chart-grids {
+		position: absolute;
+		inset: -5px 0;
+		display: flex;
+		justify-content: space-between;
+		z-index: 1;
+		pointer-events: none;
+	}
+	.chart-grids span {
+		border-left: 1px dashed var(--line);
+	}
+	.chart-ticks {
+		flex: 1;
+		display: flex;
+		justify-content: space-between;
+		color: var(--muted);
+		font-variant-numeric: tabular-nums;
+	}
+	.age-summary-row {
+		padding: 9px 0;
+	}
+	.age-summary-track {
+		height: 10px;
+		margin-top: 5px;
+		border-radius: 10px;
+		overflow: hidden;
+		background: var(--line);
+	}
+	.hbar {
+		display: block;
+		height: 100%;
+		border-radius: 0 12px 12px 0;
+		background: linear-gradient(90deg, #38bdf8, #3b6fe0, #7c6cf2);
+		transform-origin: left;
+		animation: growx 1s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+	}
+	.hrow:hover .hbar {
+		filter: brightness(1.2);
+	}
+	.report-donut {
+		width: 160px;
+		height: 160px;
+		margin: 14px auto;
+		border-radius: 50%;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		background: conic-gradient(var(--blue) 0 60%, var(--accent) 60% 100%);
+		animation: spin-in 0.9s ease both;
+	}
+	.report-donut > div {
+		width: 116px;
+		height: 116px;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		border-radius: 50%;
+		background: var(--card);
+	}
+	.report-donut b {
+		font-size: 28px;
+	}
+	.employment-donut {
+		background: conic-gradient(var(--blue) 0 60%, var(--ok) 60% 100%);
+	}
+	.dash {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 14px;
+		border: 1.5px dashed var(--line);
+		border-radius: 16px;
+	}
+	.gold-dot {
+		color: var(--accent);
+	}
+	.decision-empty {
+		margin-top: 14px;
+		padding: 34px;
+		border: 1.5px dashed var(--line);
+		border-radius: 16px;
+		text-align: center;
+	}
+	.account-wrap {
+		max-width: 620px;
+	}
+	.account-form {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+	@keyframes growx {
+		from {
+			transform: scaleX(0);
+		}
+		to {
+			transform: scaleX(1);
+		}
+	}
+	@keyframes spin-in {
+		from {
+			transform: rotate(-35deg) scale(0.88);
+			opacity: 0;
+		}
+		to {
+			transform: rotate(0) scale(1);
+			opacity: 1;
+		}
 	}
 	@keyframes up {
 		from {
