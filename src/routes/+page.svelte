@@ -21,9 +21,9 @@
 		sky: 'Campus Sky Mist'
 	};
 	const swatches: Record<Theme, string> = {
-		gold: 'linear-gradient(135deg,#0b1330,#e9b52c)',
-		royal: 'linear-gradient(135deg,#0b1440,#22d3ee)',
-		sky: 'linear-gradient(135deg,#bfdbfe,#ffffff)'
+		gold: 'linear-gradient(135deg,#080E1D,#131E3A,#FACC15)',
+		royal: 'linear-gradient(135deg,#07164f,#2563eb,#ffffff)',
+		sky: 'linear-gradient(135deg,#38BDF8,#eaf5ff,#ffffff)'
 	};
 	const words = {
 		kicker: 'Quezon City University \u2022 Consumers Cooperative',
@@ -253,6 +253,7 @@
 			if (swipeTimer !== undefined) window.clearTimeout(swipeTimer);
 		};
 	});
+
 </script>
 
 <svelte:head>
@@ -1570,21 +1571,30 @@
 				<a
 					href="https://qcu-membership.vercel.app/"
 					target="_blank"
-					rel="noopener"
-					style="color: #c8d6f0"
+					rel="noopener noreferrer"
+					class="portal-link"
 				>
-					Members Login
-				</a><span>Employees Login</span><a
+					Members Login ↗
+				</a><a href="/super-admin" class="portal-link">
+					Super Admin Login ↗
+				</a><a
 					href="/admin"
 					onclick={openAdminPortal}
-					style="color: #c8d6f0"
+					class="portal-link"
 				>
-					Identra — Staff Portal ↗
-				</a><span style="color: #8fa8d4"> Coop Store — coming soon </span><a
+					Staff Login ↗
+				</a><a
+					href="https://qcu-coop-zeta.vercel.app/"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="portal-link"
+				>
+					Coop Store ↗
+				</a><a
 					href="https://registration.gradpic.qcucooperative.com/000"
 					target="_blank"
-					rel="noopener"
-					style="color: #c8d6f0"
+					rel="noopener noreferrer"
+					class="portal-link"
 				>
 					Grad Pic Registration ↗
 				</a>
@@ -1627,47 +1637,48 @@
 </div>
 
 <style>
+
 	:global(body) {
 		margin: 0;
 	}
 	.gold {
-		--scrim: rgba(23, 31, 63, 0.95);
-		--bg: #0a1126;
-		--bg2: #101a36;
-		--card: #17213f;
+		--scrim: rgba(8, 14, 29, 0.95);
+		--bg: #080e1d;
+		--bg2: #131e3a;
+		--card: #131e3a;
 		--text: #fff;
 		--muted: #bcc6e2;
 		--line: rgba(255, 255, 255, 0.14);
-		--accent: #ffd04a;
-		--btn: linear-gradient(110deg, #f2b824, #ffe27d, #f2a824);
-		--btntext: #17203f;
-		--nav: rgba(13, 21, 45, 0.72);
-		--tint: linear-gradient(180deg, rgba(8, 14, 34, 0.78), rgba(14, 24, 56, 0.84));
+		--accent: #facc15;
+		--btn: linear-gradient(110deg, #eab308, #facc15, #eab308);
+		--btntext: #080e1d;
+		--nav: rgba(8, 14, 29, 0.72);
+		--tint: linear-gradient(180deg, rgba(8, 14, 29, 0.78), rgba(19, 30, 58, 0.84));
 	}
 	.royal {
-		--scrim: rgba(8, 26, 84, 0.95);
-		--bg: #06102e;
-		--bg2: #0b1a47;
-		--card: #11245c;
+		--scrim: rgba(7, 22, 79, 0.95);
+		--bg: #07164f;
+		--bg2: #10276f;
+		--card: #0f1f62;
 		--text: #fff;
 		--muted: #bacbf2;
 		--line: rgba(255, 255, 255, 0.15);
-		--accent: #5fd2ff;
-		--btn: linear-gradient(110deg, #4cc9ff, #a5e8ff, #38b6ff);
-		--btntext: #06163a;
-		--nav: rgba(8, 20, 58, 0.72);
-		--tint: linear-gradient(180deg, rgba(5, 11, 36, 0.78), rgba(14, 40, 110, 0.82));
+		--accent: #2563eb;
+		--btn: linear-gradient(110deg, #1d4ed8, #2563eb, #1e40af);
+		--btntext: #fff;
+		--nav: rgba(7, 22, 79, 0.72);
+		--tint: linear-gradient(180deg, rgba(7, 22, 79, 0.78), rgba(16, 39, 111, 0.82));
 	}
 	.sky {
-		--scrim: rgba(18, 66, 150, 0.95);
-		--bg: #f3f8ff;
-		--bg2: #e3efff;
+		--scrim: rgba(56, 189, 248, 0.95);
+		--bg: #eaf5ff;
+		--bg2: #dbeeff;
 		--card: #fff;
 		--text: #10214a;
 		--muted: #43557f;
 		--line: rgba(16, 33, 74, 0.14);
-		--accent: #1253bd;
-		--btn: linear-gradient(110deg, #1253bd, #2270d6, #0f4aa8);
+		--accent: #38bdf8;
+		--btn: linear-gradient(110deg, #38bdf8, #7dd3fc, #0ea5e9);
 		--btntext: #fff;
 		--nav: rgba(255, 255, 255, 0.74);
 		--tint: linear-gradient(180deg, rgba(8, 20, 50, 0.72), rgba(14, 36, 86, 0.8));
@@ -1678,6 +1689,15 @@
 	}
 	a:hover {
 		color: var(--text);
+	}
+	.portal-link {
+		color: #c8d6f0;
+		font-size: 14px;
+		font-weight: 400;
+	}
+	.portal-link:hover,
+	.portal-link:focus-visible {
+		color: #fff;
 	}
 	.sec {
 		box-sizing: border-box;
@@ -2377,4 +2397,5 @@
 		color: #17203f;
 		font-size: 17px;
 	}
+
 </style>

@@ -34,6 +34,10 @@ export function validCredentials(username: string, password: string) {
 	);
 }
 
+export function sessionConfigured() {
+	return Boolean(sessionSecret());
+}
+
 export function credentialsConfigured() {
 	return Boolean(IDENTRA_ADMIN_USERNAME && IDENTRA_ADMIN_PASSWORD && sessionSecret());
 }
